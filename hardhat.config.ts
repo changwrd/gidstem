@@ -1,5 +1,9 @@
+import "dotenv/config";
 import hardhatToolboxMochaEthersPlugin from "@nomicfoundation/hardhat-toolbox-mocha-ethers";
-import { configVariable, defineConfig } from "hardhat/config";
+import { defineConfig } from "hardhat/config";
+
+const key = process.env.DEPLOYER_PRIVATE_KEY;
+const accounts = key ? [key] : [];
 
 export default defineConfig({
   plugins: [hardhatToolboxMochaEthersPlugin],
@@ -7,14 +11,13 @@ export default defineConfig({
     profiles: {
       default: {
         version: "0.8.34",
+        settings: { evmVersion: "paris" },
       },
       production: {
         version: "0.8.34",
         settings: {
-          optimizer: {
-            enabled: true,
-            runs: 200,
-          },
+          evmVersion: "paris",
+          optimizer: { enabled: true, runs: 200 },
         },
       },
     },
@@ -24,15 +27,19 @@ export default defineConfig({
       type: "edr-simulated",
       chainType: "l1",
     },
-    hardhatOp: {
-      type: "edr-simulated",
-      chainType: "op",
-    },
-    sepolia: {
+    qieMainnet: {
       type: "http",
       chainType: "l1",
-      url: configVariable("SEPOLIA_RPC_URL"),
-      accounts: [configVariable("SEPOLIA_PRIVATE_KEY")],
+      url: process.env.QIE_MAINNET_RPC ?? "https://rpc1mainnet.qie.digital",
+      chainId: 1990,
+      accounts,
+    },
+    qieTestnet: {
+      type: "http",
+      chainType: "l1",
+      url: process.env.QIE_TESTNET_RPC ?? "https://rpc1testnet.qie.digital",
+      chainId: 1983,
+      accounts,
     },
   },
 });
