@@ -7,8 +7,9 @@ import { BrowserProvider } from "ethers";
 import { useState } from "react";
 
 export function Header() {
-  const { network, setNetwork, address, setAddress } = useNetwork();
-  const [provider, setProvider] = useState<BrowserProvider | null>(null);
+  const { network, setNetwork, address, setAddress, provider, setProvider } =
+    useNetwork();
+
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
