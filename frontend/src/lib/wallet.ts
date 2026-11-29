@@ -55,3 +55,24 @@ export async function ensureChain(provider: BrowserProvider, key: NetworkKey) {
     }
   }
 }
+
+export async function forceReconnect(): Promise<{
+  provider: BrowserProvider;
+  address: string;
+}> {
+  const injected = getInjected();
+  if (!injected) throw new Error("QIE Wallet not found");
+  const provider = new BrowserProvider(injected);
+
+  // 1. Request permissions — this forces the wallet to show the account picker
+  try {
+    await provider.send("wallet_requestPermissions", [{ eth_accounts: {} }]);
+  } catch {
+    // Some wallets don't support this; ignore and fall through to requestAccounts
+  }
+
+  // 2. Then request accounts (user picks/confirms)
+  await provider.send("eth_requestAccounts", []);
+  const signer = await provider.getSigner();
+  return { provider, address: await signer.getAddress() };
+}

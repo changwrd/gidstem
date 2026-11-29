@@ -1,10 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useNetwork } from "@/lib/NetworkContext";
-import { connectWallet, ensureChain, getInjected } from "@/lib/wallet";
+import {
+  connectWallet,
+  ensureChain,
+  forceReconnect,
+  getInjected,
+} from "@/lib/wallet";
 import { NETWORKS, NetworkKey } from "@/lib/chain";
 import { BrowserProvider } from "ethers";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export function Header() {
   const { network, setNetwork, address, setAddress, provider, setProvider } =
@@ -12,6 +17,20 @@ export function Header() {
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const injected = getInjected();
+    if (!injected?.on) return;
+    const handler = (accounts: string[]) => {
+      if (accounts.length > 0) setAddress(accounts[0]);
+    };
+    injected.on("accountsChanged", handler);
+    return () => {
+      // Some wallets support removeListener; if not, this is a no-op
+      (injected as any).removeListener?.("accountsChanged", handler);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function onConnect() {
     setErr("");
@@ -86,6 +105,28 @@ export function Header() {
             <code className="text-xs bg-gray-100 px-2 py-1 rounded">
               {address.slice(0, 6)}…{address.slice(-4)}
             </code>
+          )}
+
+          {address && (
+            <button
+              onClick={async () => {
+                try {
+                  setErr("");
+                  setBusy(true);
+                  const { provider, address } = await forceReconnect();
+                  await ensureChain(provider, network);
+                  setProvider(provider);
+                  setAddress(address);
+                } catch (e: any) {
+                  setErr(e?.message ?? String(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="text-xs underline text-gray-600"
+            >
+              Reconnect
+            </button>
           )}
         </div>
       </div>

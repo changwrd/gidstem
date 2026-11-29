@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useNetwork } from "@/lib/NetworkContext";
 import { NETWORKS, toQusdc, fromQusdc } from "@/lib/chain";
-import { connectAll } from "@/lib/contracts";
+import { connectRead, connectWrite } from "@/lib/contracts";
 
 type Stream = {
   id: number;
@@ -31,11 +31,25 @@ export default function EmployerPage() {
   const [msg, setMsg] = useState<string>("");
   const [err, setErr] = useState<string>("");
 
+  // TEMP DIAGNOSTIC — remove after debugging
+  if (typeof window !== "undefined") {
+    (window as any).__gidstemDiag = async () => {
+      if (!provider) return "no provider";
+      const net = await provider.getNetwork();
+      const code = await provider.getCode(cfg.payroll);
+      const accounts = await provider.send("eth_accounts", []);
+      return {
+        chainId: net.chainId.toString(),
+        bytecodeLength: code.length,
+        payrollAddress: cfg.payroll,
+        account: accounts[0],
+      };
+    };
+  }
+
   async function refresh() {
     if (!provider) return;
-    const { payroll, qusdc } = connectAll(provider, network);
-    const payrollC = payroll as any;
-    const qusdcC = qusdc as any;
+    const { payroll: payrollC, qusdc: qusdcC } = connectRead(network);
 
     const count: bigint = await payrollC.employerStreamCount(address);
     const n = Number(count);
@@ -61,6 +75,22 @@ export default function EmployerPage() {
     setQusdcBal(fromQusdc(bal));
   }
 
+  // TEMP DIAGNOSTIC — remove after debugging
+  if (typeof window !== "undefined") {
+    (window as any).__gidstemDiag = async () => {
+      if (!provider) return "no provider";
+      const net = await provider.getNetwork();
+      const code = await provider.getCode(cfg.payroll);
+      const accounts = await provider.send("eth_accounts", []);
+      return {
+        chainId: net.chainId.toString(),
+        bytecodeLength: code.length,
+        payrollAddress: cfg.payroll,
+        account: accounts[0],
+      };
+    };
+  }
+
   useEffect(() => {
     if (provider && address) {
       refresh().catch((e) => setErr(String(e?.message ?? e)));
@@ -74,11 +104,11 @@ export default function EmployerPage() {
     setBusy(true);
     try {
       if (!provider) throw new Error("Connect your QIE Wallet first");
-      const { payroll, qusdc } = connectAll(provider, network);
-      const payrollC = payroll as any;
-      const qusdcC = qusdc as any;
-
-      const signer = await provider.getSigner();
+      const { payroll: payrollC, qusdc: qusdcC } = connectWrite(
+        provider!,
+        network,
+      );
+      const signer = await provider!.getSigner();
 
       const monthly = toQusdc(salary);
       const seconds = BigInt(Number(durationDays) * 86400);
@@ -91,14 +121,16 @@ export default function EmployerPage() {
       setMsg("Approving QUSDC…");
       const approveTx = await qusdcC
         .connect(signer)
-        .approve(cfg.payroll, funded);
+        .approve(cfg.payroll, funded, { gasLimit: 200_000 });
       await approveTx.wait();
 
       const now = Math.floor(Date.now() / 1000);
       setMsg("Creating stream on QIE…");
       const tx = await payrollC
         .connect(signer)
-        .createStream(employee, rate, now, now + Number(seconds), funded);
+        .createStream(employee, rate, now, now + Number(seconds), funded, {
+          gasLimit: 600_000,
+        });
       await tx.wait();
 
       setMsg(`Stream created: ${tx.hash}`);
