@@ -11,8 +11,13 @@ export default function EmployerPage() {
       <div>
         <h1 className="text-2xl font-bold">Employer Dashboard</h1>
         <p className="text-sm text-gray-600">
-          Network: <strong>{cfg.name}</strong> · Payroll:{" "}
+          Network: <strong>{cfg.name}</strong> · Payroll on QIE:{" "}
           <code className="text-xs">{cfg.payroll || "not configured"}</code>
+          {network === "mainnet" && (
+            <span className="ml-2 inline-block text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+              MAINNET · QUSDC
+            </span>
+          )}
         </p>
       </div>
 

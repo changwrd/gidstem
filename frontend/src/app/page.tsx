@@ -4,7 +4,8 @@ export default function Home() {
       <div>
         <h1 className="text-3xl font-bold">Gidstem</h1>
         <p className="text-gray-600">
-          Streaming payroll with a portable payslip record.
+          Streaming payroll with a portable payslip record — built on QIE
+          Mainnet with QIE Wallet, QUSDC, and QIE ID.
         </p>
       </div>
       <div className="grid md:grid-cols-3 gap-4">

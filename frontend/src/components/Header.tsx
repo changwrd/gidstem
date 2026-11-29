@@ -47,8 +47,11 @@ export function Header() {
   return (
     <header className="border-b bg-white">
       <div className="max-w-5xl mx-auto p-4 flex items-center gap-4 flex-wrap">
-        <Link href="/" className="font-bold text-lg">
+        <Link href="/" className="font-bold text-lg leading-tight">
           Gidstem
+          <span className="block text-[10px] font-normal text-gray-500 tracking-wide">
+            on QIE Mainnet
+          </span>
         </Link>
         <nav className="flex gap-3 text-sm">
           <Link href="/employer" className="hover:underline">
@@ -67,8 +70,8 @@ export function Header() {
             onChange={(e) => onSwitch(e.target.value as NetworkKey)}
             className="border rounded px-2 py-1 text-sm"
           >
-            <option value="testnet">QIE Testnet</option>
-            <option value="mainnet">QIE Mainnet</option>
+            <option value="testnet">QIE Testnet (1983)</option>
+            <option value="mainnet">QIE Mainnet (1990)</option>
           </select>
           {!address ? (
             <button
