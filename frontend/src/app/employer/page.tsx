@@ -31,6 +31,14 @@ export default function EmployerPage() {
   const [msg, setMsg] = useState<string>("");
   const [err, setErr] = useState<string>("");
 
+  const [payslipStreamId, setPayslipStreamId] = useState("");
+  const [payslipPeriod, setPayslipPeriod] = useState(
+    new Date().toISOString().slice(0, 7).replace("-", ""), // "202611"
+  );
+  const [payslipAmount, setPayslipAmount] = useState("3000");
+  const [payslipMsg, setPayslipMsg] = useState("");
+  const [payslipErr, setPayslipErr] = useState("");
+
   // TEMP DIAGNOSTIC — remove after debugging
   if (typeof window !== "undefined") {
     (window as any).__gidstemDiag = async () => {
@@ -142,6 +150,68 @@ export default function EmployerPage() {
     }
   }
 
+  async function onClose(streamId: number) {
+    setErr("");
+    setMsg("");
+    setBusy(true);
+    try {
+      if (!provider) throw new Error("Connect your wallet first");
+      const { payroll: payrollC } = connectWrite(provider, network);
+      const signer = await provider.getSigner();
+      setMsg(`Closing stream #${streamId}…`);
+      const tx = await payrollC
+        .connect(signer)
+        .closeStream(streamId, { gasLimit: 500_000 });
+      await tx.wait();
+      setMsg(`Stream #${streamId} closed: ${tx.hash}`);
+      await refresh();
+    } catch (e: any) {
+      setErr(e?.shortMessage ?? e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onIssuePayslip() {
+    setPayslipErr("");
+    setPayslipMsg("");
+    setBusy(true);
+    try {
+      if (!provider) throw new Error("Connect your wallet first");
+      const { payslip: payslipC } = connectWrite(provider, network);
+      const signer = await provider.getSigner();
+
+      // Find the stream so we can get the employee
+      const streamId = Number(payslipStreamId);
+      const stream = await connectRead(network).payroll.streams(streamId);
+      const employeeAddr = stream.employee as string;
+
+      // Compute the hash client-side: keccak256(amount, period, salt)
+      const { ethers } = await import("ethers");
+      const amountUnits = toQusdc(payslipAmount);
+      const period = BigInt(payslipPeriod);
+      const salt = ethers.id(`payslip-${streamId}-${payslipPeriod}`);
+      const hash = ethers.solidityPackedKeccak256(
+        ["uint256", "uint256", "bytes32"],
+        [amountUnits, period, salt],
+      );
+
+      setPayslipMsg("Issuing payslip on QIE…");
+      const tx = await payslipC
+        .connect(signer)
+        .issuePayslip(address, employeeAddr, period, hash, {
+          gasLimit: 400_000,
+        });
+      await tx.wait();
+      setPayslipMsg(`Payslip issued: ${tx.hash}`);
+      await refresh();
+    } catch (e: any) {
+      setPayslipErr(e?.shortMessage ?? e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -211,15 +281,14 @@ export default function EmployerPage() {
               <p className="text-sm text-gray-500">No streams yet.</p>
             ) : (
               <table className="w-full text-sm">
-                <thead className="text-left text-gray-500 border-b">
-                  <tr>
-                    <th className="py-2">#</th>
-                    <th>Employee</th>
-                    <th>Rate (QUSDC/s)</th>
-                    <th>Funded</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
+                <tr>
+                  <th className="py-2">#</th>
+                  <th>Employee</th>
+                  <th>Rate (QUSDC/s)</th>
+                  <th>Funded</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
+                </tr>
                 <tbody>
                   {streams.map((s) => (
                     <tr key={s.id} className="border-b last:border-0">
@@ -230,10 +299,68 @@ export default function EmployerPage() {
                       <td>{fromQusdc(s.ratePerSecond)}</td>
                       <td>{fromQusdc(s.funded)}</td>
                       <td>{s.closed ? "closed" : "active"}</td>
+                      <td className="text-right">
+                        {!s.closed && (
+                          <button
+                            onClick={() => onClose(s.id)}
+                            disabled={busy}
+                            className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                          >
+                            Close
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            )}
+          </div>
+          <div className="border rounded bg-white p-5 space-y-4 mt-6">
+            <h2 className="font-semibold">Issue a payslip</h2>
+            <p className="text-xs text-gray-600">
+              Amount is never stored on-chain — only{" "}
+              <code>keccak256(amount, period, salt)</code> is committed.
+            </p>
+            <div className="grid md:grid-cols-3 gap-3">
+              <label className="text-sm">
+                Stream #
+                <input
+                  value={payslipStreamId}
+                  onChange={(e) => setPayslipStreamId(e.target.value)}
+                  placeholder="1"
+                  className="mt-1 w-full border rounded px-2 py-1"
+                />
+              </label>
+              <label className="text-sm">
+                Period (YYYYMM)
+                <input
+                  value={payslipPeriod}
+                  onChange={(e) => setPayslipPeriod(e.target.value)}
+                  className="mt-1 w-full border rounded px-2 py-1"
+                />
+              </label>
+              <label className="text-sm">
+                Amount (QUSDC)
+                <input
+                  value={payslipAmount}
+                  onChange={(e) => setPayslipAmount(e.target.value)}
+                  className="mt-1 w-full border rounded px-2 py-1"
+                />
+              </label>
+            </div>
+            <button
+              onClick={onIssuePayslip}
+              disabled={busy || !payslipStreamId}
+              className="bg-black text-white px-4 py-2 rounded disabled:opacity-50"
+            >
+              {busy ? "Working…" : "Issue Payslip"}
+            </button>
+            {payslipMsg && (
+              <p className="text-sm text-emerald-700 break-all">{payslipMsg}</p>
+            )}
+            {payslipErr && (
+              <p className="text-sm text-red-600 break-all">{payslipErr}</p>
             )}
           </div>
         </>
