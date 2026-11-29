@@ -8,9 +8,10 @@ export type Injected = Eip1193Provider & {
 
 export function getInjected(): Injected | null {
   const w = window as any;
-  if (w.qie?.ethereum) return w.qie.ethereum; // some QIE builds
-  if (w.me?.qiewallet) return w.me.qiewallet; // EIP-6963 QIE Wallet
-  if (w.ethereum) return w.ethereum; // MetaMask / fallback
+  // QIE Wallet in current builds exposes itself as window.ethereum; prefer explicit names first
+  if (w.me?.qiewallet) return w.me.qiewallet;
+  if (w.qie?.ethereum) return w.qie.ethereum;
+  if (w.ethereum) return w.ethereum; // QIE Wallet or MetaMask (both work)
   return null;
 }
 
