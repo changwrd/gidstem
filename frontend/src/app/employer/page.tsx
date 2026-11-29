@@ -1,10 +1,114 @@
 "use client";
+import { useEffect, useState } from "react";
 import { useNetwork } from "@/lib/NetworkContext";
-import { NETWORKS } from "@/lib/chain";
+import { NETWORKS, toQusdc, fromQusdc } from "@/lib/chain";
+import { connectAll } from "@/lib/contracts";
+
+type Stream = {
+  id: number;
+  employer: string;
+  employee: string;
+  ratePerSecond: bigint;
+  startTime: number;
+  endTime: number;
+  funded: bigint;
+  lastWithdrawn: bigint;
+  closed: boolean;
+};
 
 export default function EmployerPage() {
-  const { network, address } = useNetwork();
+  const { network, address, provider } = useNetwork();
   const cfg = NETWORKS[network];
+
+  const [employee, setEmployee] = useState(
+    "0x4568043fD8298b5137599e684879807B294E04E2",
+  );
+  const [salary, setSalary] = useState("3000");
+  const [durationDays, setDurationDays] = useState("30");
+  const [streams, setStreams] = useState<Stream[]>([]);
+  const [qusdcBal, setQusdcBal] = useState<string>("—");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>("");
+  const [err, setErr] = useState<string>("");
+
+  async function refresh() {
+    if (!provider) return;
+    const { payroll, qusdc } = connectAll(provider, network);
+    const payrollC = payroll as any;
+    const qusdcC = qusdc as any;
+
+    const count: bigint = await payrollC.employerStreamCount(address);
+    const n = Number(count);
+    const out: Stream[] = [];
+    for (let i = 0; i < n; i++) {
+      const id: bigint = await payrollC.employerStreams(address, i);
+      const s = await payrollC.streams(id);
+      out.push({
+        id: Number(id),
+        employer: s.employer,
+        employee: s.employee,
+        ratePerSecond: s.ratePerSecond,
+        startTime: Number(s.startTime),
+        endTime: Number(s.endTime),
+        funded: s.funded,
+        lastWithdrawn: s.lastWithdrawn,
+        closed: s.closed,
+      });
+    }
+    setStreams(out);
+
+    const bal: bigint = await qusdcC.balanceOf(address);
+    setQusdcBal(fromQusdc(bal));
+  }
+
+  useEffect(() => {
+    if (provider && address) {
+      refresh().catch((e) => setErr(String(e?.message ?? e)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider, address, network]);
+
+  async function onCreate() {
+    setErr("");
+    setMsg("");
+    setBusy(true);
+    try {
+      if (!provider) throw new Error("Connect your QIE Wallet first");
+      const { payroll, qusdc } = connectAll(provider, network);
+      const payrollC = payroll as any;
+      const qusdcC = qusdc as any;
+
+      const signer = await provider.getSigner();
+
+      const monthly = toQusdc(salary);
+      const seconds = BigInt(Number(durationDays) * 86400);
+      const rate = monthly / seconds;
+      if (rate === 0n) {
+        throw new Error("Rate rounds to 0 — increase salary or duration");
+      }
+      const funded = rate * seconds;
+
+      setMsg("Approving QUSDC…");
+      const approveTx = await qusdcC
+        .connect(signer)
+        .approve(cfg.payroll, funded);
+      await approveTx.wait();
+
+      const now = Math.floor(Date.now() / 1000);
+      setMsg("Creating stream on QIE…");
+      const tx = await payrollC
+        .connect(signer)
+        .createStream(employee, rate, now, now + Number(seconds), funded);
+      await tx.wait();
+
+      setMsg(`Stream created: ${tx.hash}`);
+      await refresh();
+    } catch (e: any) {
+      setErr(e?.shortMessage ?? e?.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -22,16 +126,85 @@ export default function EmployerPage() {
       </div>
 
       {!address ? (
-        <p className="text-gray-600">Connect your wallet to continue.</p>
+        <p className="text-gray-600">Connect your QIE Wallet to continue.</p>
       ) : (
-        <div className="border rounded bg-white p-5 space-y-3">
-          <p className="text-sm text-gray-600">
-            Connected as <code className="text-xs">{address}</code>
-          </p>
-          <p className="text-sm text-gray-500">
-            Step 9B adds the create-stream form and active-streams table here.
-          </p>
-        </div>
+        <>
+          <div className="border rounded bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">Create a stream</h2>
+              <span className="text-xs text-gray-600">
+                QUSDC balance: <strong>{qusdcBal}</strong>
+              </span>
+            </div>
+            <div className="grid md:grid-cols-3 gap-3">
+              <label className="text-sm">
+                Employee address
+                <input
+                  value={employee}
+                  onChange={(e) => setEmployee(e.target.value)}
+                  className="mt-1 w-full border rounded px-2 py-1 font-mono text-xs"
+                />
+              </label>
+              <label className="text-sm">
+                Salary (QUSDC / month)
+                <input
+                  value={salary}
+                  onChange={(e) => setSalary(e.target.value)}
+                  className="mt-1 w-full border rounded px-2 py-1"
+                />
+              </label>
+              <label className="text-sm">
+                Duration (days)
+                <input
+                  value={durationDays}
+                  onChange={(e) => setDurationDays(e.target.value)}
+                  className="mt-1 w-full border rounded px-2 py-1"
+                />
+              </label>
+            </div>
+            <button
+              onClick={onCreate}
+              disabled={busy}
+              className="bg-black text-white px-4 py-2 rounded disabled:opacity-50"
+            >
+              {busy ? "Working…" : "Approve QUSDC & Create Stream"}
+            </button>
+            {msg && <p className="text-sm text-emerald-700 break-all">{msg}</p>}
+            {err && <p className="text-sm text-red-600 break-all">{err}</p>}
+          </div>
+
+          <div className="border rounded bg-white p-5">
+            <h2 className="font-semibold mb-3">Active streams</h2>
+            {streams.length === 0 ? (
+              <p className="text-sm text-gray-500">No streams yet.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="text-left text-gray-500 border-b">
+                  <tr>
+                    <th className="py-2">#</th>
+                    <th>Employee</th>
+                    <th>Rate (QUSDC/s)</th>
+                    <th>Funded</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {streams.map((s) => (
+                    <tr key={s.id} className="border-b last:border-0">
+                      <td className="py-2">{s.id}</td>
+                      <td className="font-mono text-xs">
+                        {s.employee.slice(0, 6)}…{s.employee.slice(-4)}
+                      </td>
+                      <td>{fromQusdc(s.ratePerSecond)}</td>
+                      <td>{fromQusdc(s.funded)}</td>
+                      <td>{s.closed ? "closed" : "active"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

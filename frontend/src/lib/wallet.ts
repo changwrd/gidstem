@@ -35,15 +35,21 @@ export async function ensureChain(provider: BrowserProvider, key: NetworkKey) {
     await provider.send("wallet_switchEthereumChain", [{ chainId: hex }]);
   } catch (e: any) {
     if (e?.code === 4902 || /Unrecognized chain/i.test(e?.message ?? "")) {
-      await provider.send("wallet_addEthereumChain", [
-        {
-          chainId: hex,
-          chainName: net.name,
-          nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
-          rpcUrls: [net.rpc],
-          blockExplorerUrls: [net.explorer],
-        },
-      ]);
+      try {
+        await provider.send("wallet_addEthereumChain", [
+          {
+            chainId: hex,
+            chainName: net.name,
+            nativeCurrency: { name: "QIE", symbol: "QIE", decimals: 18 },
+            rpcUrls: [net.rpc],
+            blockExplorerUrls: [net.explorer],
+          },
+        ]);
+      } catch {
+        throw new Error(
+          `QIE Wallet couldn't switch to ${net.name}. Open QIE Wallet → Settings → enable "Test networks" mode, then reconnect.`,
+        );
+      }
     } else {
       throw e;
     }

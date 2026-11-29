@@ -23,7 +23,7 @@ export const NETWORKS = {
     chainId: 1983,
     chainIdHex: "0x7bf",
     name: "QIE Testnet",
-    rpc: "https://rpc5testnet.qie.digital",
+    rpc: "https://rpc1testnet.qie.digital",
     explorer: "https://testnet.qie.digital",
     payroll: process.env.NEXT_PUBLIC_TESTNET_PAYROLL ?? "",
     payslip: process.env.NEXT_PUBLIC_TESTNET_PAYSLIP ?? "",

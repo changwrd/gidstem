@@ -1,7 +1,7 @@
 import { BrowserProvider, Contract, Signer } from "ethers";
 import PayrollAbi from "./abis/GidstemPayroll.json";
 import PayslipAbi from "./abis/GidstemPayslip.json";
-import QusdcAbi from "./abis/MockQUSDC.json"; // same ABI works for real QUSDC
+import QusdcAbi from "./abis/MockQUSDC.json";
 import { NETWORKS, NetworkKey } from "./chain";
 
 export async function getSigner(provider: BrowserProvider): Promise<Signer> {
@@ -18,8 +18,21 @@ export function getContracts(provider: BrowserProvider, network: NetworkKey) {
 
 export function connectAll(provider: BrowserProvider, network: NetworkKey) {
   const cfg = NETWORKS[network];
-  const payroll = new Contract(cfg.payroll, (PayrollAbi as any).abi, provider);
-  const payslip = new Contract(cfg.payslip, (PayslipAbi as any).abi, provider);
-  const qusdc = new Contract(cfg.qusdc, (QusdcAbi as any).abi, provider);
+  // Cast to `Contract` so pages can call methods without full ABI typing.
+  const payroll = new Contract(
+    cfg.payroll,
+    (PayrollAbi as any).abi,
+    provider,
+  ) as Contract;
+  const payslip = new Contract(
+    cfg.payslip,
+    (PayslipAbi as any).abi,
+    provider,
+  ) as Contract;
+  const qusdc = new Contract(
+    cfg.qusdc,
+    (QusdcAbi as any).abi,
+    provider,
+  ) as Contract;
   return { payroll, payslip, qusdc };
 }
