@@ -105,9 +105,7 @@ flowchart LR
     class Employer,Employee,QUSDC,Treasury,QIEID external
     class Hash,Accrual hash
 ```
-
 ## User journey
-
 ```mermaid
 graph TD
     A[Connect Wallet<br/>QIE Mainnet] --> B{Has QUSDC?}
@@ -125,7 +123,7 @@ graph TD
 
     F --> L[View streams<br/>+ live accrual]
     L --> M[Click Withdraw]
-    M --> N[withdraw() on mainnet]
+    M --> N[withdraw on mainnet]
     N --> O[Net QUSDC lands<br/>in wallet]
     O --> P[View payslip record<br/>hash public, amount private]
 
@@ -140,7 +138,6 @@ graph TD
     class I,N,K,Q mainnet
     class A,C,D wallet
 ```
-
 ## Mainnet deployments
 
 Both contracts are verified on [mainnet.qie.digital](https://mainnet.qie.digital).
