@@ -67,9 +67,13 @@ export function Header() {
     <header className="sticky top-0 z-40 border-b border-gray-200 bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4">
         <Link href="/" className="flex items-center gap-2.5 group">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-white font-bold shadow-sm group-hover:bg-brand-600 transition">
-            G
-          </span>
+          <img
+            src="/brand/logo.png"
+            alt="Gidstem logo"
+            width={32}
+            height={32}
+            className="h-8 w-8 rounded-lg shadow-sm group-hover:opacity-90 transition"
+          />
           <span className="flex flex-col leading-tight">
             <span className="text-[15px] font-semibold tracking-tight">
               Gidstem
@@ -89,6 +93,12 @@ export function Header() {
           </Link>
           <Link href="/traction" className="hover:text-brand-600 transition">
             Traction
+          </Link>
+          <Link href="/guide" className="hover:text-brand-600 transition">
+            Guide
+          </Link>
+          <Link href="/about" className="hover:text-brand-600 transition">
+            About
           </Link>
         </nav>
 

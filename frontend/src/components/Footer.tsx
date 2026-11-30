@@ -7,9 +7,13 @@ export function Footer() {
         {/* Brand */}
         <div className="md:col-span-1">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-white font-bold">
-              G
-            </span>
+            <img
+              src="/brand/logo.png"
+              alt="Gidstem logo"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-lg shadow-sm group-hover:opacity-90 transition"
+            />
             <span className="text-[15px] font-semibold tracking-tight">
               Gidstem
             </span>
@@ -51,6 +55,42 @@ export function Footer() {
               </Link>
             </li>
           </ul>
+          <ul className="mt-3 space-y-2 text-sm text-gray-700">
+            <li>
+              <Link
+                href="/employer"
+                className="hover:text-brand-600 transition"
+              >
+                Employer Dashboard
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/employee"
+                className="hover:text-brand-600 transition"
+              >
+                Employee Portal
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/traction"
+                className="hover:text-brand-600 transition"
+              >
+                Traction
+              </Link>
+            </li>
+            <li>
+              <Link href="/guide" className="hover:text-brand-600 transition">
+                Guide
+              </Link>
+            </li>
+            <li>
+              <Link href="/about" className="hover:text-brand-600 transition">
+                About
+              </Link>
+            </li>
+          </ul>
         </div>
 
         {/* Resources */}
@@ -59,6 +99,48 @@ export function Footer() {
             Resources
           </h3>
           <ul className="mt-3 space-y-2 text-sm text-gray-700">
+            <li>
+              <a
+                href="https://docs.qie.digital"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-brand-600 transition"
+              >
+                QIE Docs
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://mainnet.qie.digital"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-brand-600 transition"
+              >
+                QIE Explorer
+              </a>
+            </li>
+            <li>
+              <a
+                href="https://qie.digital"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-brand-600 transition"
+              >
+                QIE Website
+              </a>
+            </li>
+          </ul>
+          <ul className="mt-3 space-y-2 text-sm text-gray-700">
+            <li>
+              <Link href="/guide" className="hover:text-brand-600 transition">
+                Guide
+              </Link>
+            </li>
+            <li>
+              <Link href="/about" className="hover:text-brand-600 transition">
+                About
+              </Link>
+            </li>
             <li>
               <a
                 href="https://docs.qie.digital"

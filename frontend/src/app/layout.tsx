@@ -11,6 +11,16 @@ export const metadata: Metadata = {
   title: "Gidstem — Streaming Payroll on QIE Mainnet",
   description:
     "Streaming payroll with a portable, verifiable payslip record. Built on QIE Mainnet with QIE Wallet, QUSDC, and QIE ID.",
+  icons: {
+    icon: "/brand/logo.png",
+    apple: "/brand/logo.png",
+  },
+  openGraph: {
+    title: "Gidstem — Streaming Payroll on QIE Mainnet",
+    description:
+      "Streaming payroll with a portable, verifiable payslip record.",
+    images: ["/brand/logo.png"],
+  },
 };
 
 export default function RootLayout({
