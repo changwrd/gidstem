@@ -6,7 +6,18 @@
 
 Built on [QIE Mainnet](https://qie.digital) · QIE Hackathon 3.0 submission
 
-[Live App](https://gidstem.vercel.app) · [Contracts](#mainnet-deployments) · [Demo Video](#demo)
+[Live App](https://gidstem.vercel.app) · [Contracts](#mainnet-deployments) · [Demo Video](https://youtu.be/hQ1HpUujuus?si=3oyBWFU-82b5rWBd)
+![QIE Mainnet](https://img.shields.io/badge/QIE-Mainnet%201990-ff2d87)
+![QIE Wallet](https://img.shields.io/badge/QIE%20Wallet-integrated-ff2d87)
+![QUSDC](https://img.shields.io/badge/QUSDC-stablecoin%20rail-10b981)
+![QIE ID](https://img.shields.io/badge/QIE%20ID-optional%20tag-7c3aed)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
+![Tailwind v4](https://img.shields.io/badge/Tailwind-v4-38BDF8?logo=tailwindcss&logoColor=white)
+![Solidity 0.8.34](https://img.shields.io/badge/Solidity-0.8.34-363636?logo=solidity&logoColor=white)
+![Hardhat 3](https://img.shields.io/badge/Hardhat-3-fff100?logo=ethereum&logoColor=black)
+![License: MIT](https://img.shields.io/badge/license-MIT-2f3fd0)
 
 </div>
 
@@ -68,6 +79,67 @@ Gidstem is built natively on QIE infrastructure:
 > **Honest framing:** QIE ID is used as a lightweight identity signal only. Holding a `.qie` name is not KYC, and Gidstem never claims otherwise.
 
 ---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Employer["Employer<br/>(QIE Wallet)"] -- "approve(QUSDC)" --> Payroll["GidstemPayroll<br/>(verified on mainnet)"]
+    Employer -- "createStream(employee, rate)" --> Payroll
+    Payroll -- "escrow QUSDC" --> QUSDC["QUSDC<br/>stablecoin rail"]
+
+    Employee["Employee<br/>(QIE Wallet)"] -- "withdraw()" --> Payroll
+    Payroll -- "net (99.5%)" --> Employee
+    Payroll -- "fee (0.5%)" --> Treasury["Treasury"]
+
+    Payroll -- "accrues per second" --> Accrual["Live accrual<br/>(on-chain)"]
+
+    Payroll -- "issuePayslip(hash)" --> Payslip["GidstemPayslip<br/>(verified on mainnet)"]
+    Payslip -- "keccak256(amount, period, salt)" --> Hash["Hash-only record<br/>(amount private)"]
+    Payslip -. "optional hasQieName" .-> QIEID["QIE ID<br/>(.qie name tag)"]
+
+    classDef verified fill:#fff1f5,stroke:#f43f5e,stroke-width:2px,color:#881337
+    classDef external fill:#f3f4f6,stroke:#9ca3af,color:#374151
+    classDef hash fill:#ecfdf5,stroke:#10b981,stroke-width:2px,color:#065f46
+    class Payroll,Payslip verified
+    class Employer,Employee,QUSDC,Treasury,QIEID external
+    class Hash,Accrual hash
+```
+
+## User journey
+
+```mermaid
+graph TD
+    A[Connect Wallet<br/>QIE Mainnet] --> B{Has QUSDC?}
+    B -- No --> C[Get QUSDC<br/>via QIEDEX]
+    B -- Yes --> D{Role?}
+    C --> D
+    D -- Employer --> E[Employer Dashboard]
+    D -- Employee --> F[Employee Portal]
+
+    E --> G[Fill stream form<br/>employee, salary, duration]
+    G --> H[Approve QUSDC]
+    H --> I[createStream on mainnet]
+    I --> J[Stream accrues per-second]
+    J --> K[Issue payslip<br/>hash committed on-chain]
+
+    F --> L[View streams<br/>+ live accrual]
+    L --> M[Click Withdraw]
+    M --> N[withdraw() on mainnet]
+    N --> O[Net QUSDC lands<br/>in wallet]
+    O --> P[View payslip record<br/>hash public, amount private]
+
+    J -. "employer closes stream" .-> Q[closeStream<br/>refund + pending payout]
+    K --> R[Public /traction<br/>metrics update]
+    P --> R
+
+    R --> S[Done]
+
+    classDef mainnet fill:#fff1f5,stroke:#f43f5e,stroke-width:2px,color:#881337
+    classDef wallet fill:#f3f4f6,stroke:#9ca3af,color:#374151
+    class I,N,K,Q mainnet
+    class A,C,D wallet
+```
 
 ## Mainnet deployments
 
@@ -234,3 +306,8 @@ Found a vulnerability? Open a private security advisory on GitHub.
 ## License
 
 [MIT](./LICENSE)
+
+## Demo video
+[![Watch the demo](https://img.youtube.com/vi/hQ1HpUujuus/hqdefault.jpg)](https://youtu.be/hQ1HpUujuus)  
+
+_(Streaming payroll with a portable, verifiable payslip record on QIE Mainnet.)_
