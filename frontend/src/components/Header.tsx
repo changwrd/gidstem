@@ -7,16 +7,15 @@ import {
   getInjected,
   forceReconnect,
 } from "@/lib/wallet";
-import { BrowserProvider } from "ethers";
+import { useToast } from "@/components/Toast";
 import { useEffect, useState } from "react";
 
 export function Header() {
-  const { address, setAddress, provider, setProvider } = useNetwork();
+  const { address, setAddress, setProvider } = useNetwork();
+  const { push } = useToast();
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
 
   async function onConnect() {
-    setErr("");
     setBusy(true);
     try {
       const injected = getInjected();
@@ -25,26 +24,27 @@ export function Header() {
           "QIE Wallet not found. Install the QIE Wallet extension.",
         );
       const { provider, address } = await connectWallet();
-      await ensureChain(provider, "mainnet");
+      await ensureChain(provider);
       setProvider(provider);
       setAddress(address);
+      push("success", "Wallet connected on QIE Mainnet");
     } catch (e: any) {
-      setErr(e?.message ?? String(e));
+      push("error", e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   }
 
   async function onReconnect() {
-    setErr("");
     setBusy(true);
     try {
       const { provider, address } = await forceReconnect();
-      await ensureChain(provider, "mainnet");
+      await ensureChain(provider);
       setProvider(provider);
       setAddress(address);
+      push("success", "Reconnected");
     } catch (e: any) {
-      setErr(e?.message ?? String(e));
+      push("error", e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
@@ -66,7 +66,6 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-gray-200 bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4">
-        {/* Brand mark */}
         <Link href="/" className="flex items-center gap-2.5 group">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-500 text-white font-bold shadow-sm group-hover:bg-brand-600 transition">
             G
@@ -81,7 +80,6 @@ export function Header() {
           </span>
         </Link>
 
-        {/* Nav */}
         <nav className="hidden md:flex items-center gap-6 text-sm text-gray-700">
           <Link href="/employer" className="hover:text-brand-600 transition">
             Employer
@@ -94,7 +92,6 @@ export function Header() {
           </Link>
         </nav>
 
-        {/* Connect / account */}
         <div className="ml-auto flex items-center gap-3">
           {!address ? (
             <button
@@ -121,11 +118,6 @@ export function Header() {
           )}
         </div>
       </div>
-      {err && (
-        <div className="mx-auto max-w-6xl px-6 pb-2">
-          <p className="text-sm text-red-600">{err}</p>
-        </div>
-      )}
     </header>
   );
 }

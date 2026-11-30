@@ -1,154 +1,129 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useNetwork } from "@/lib/NetworkContext";
-import { NETWORKS, toQusdc, fromQusdc } from "@/lib/chain";
+import { MAINNET, toQusdc, fromQusdc } from "@/lib/chain";
 import { connectRead, connectWrite } from "@/lib/contracts";
+import { useToast } from "@/components/Toast";
 
 type Stream = {
   id: number;
-  employer: string;
   employee: string;
   ratePerSecond: bigint;
-  startTime: number;
-  endTime: number;
   funded: bigint;
-  lastWithdrawn: bigint;
   closed: boolean;
 };
 
 export default function EmployerPage() {
-  const { network, address, provider } = useNetwork();
-  const cfg = NETWORKS[network];
+  const { address, provider } = useNetwork();
+  const { push } = useToast();
 
   const [employee, setEmployee] = useState(
     "0x4568043fD8298b5137599e684879807B294E04E2",
   );
-  const [salary, setSalary] = useState("3000");
-  const [durationDays, setDurationDays] = useState("30");
+  const [salary, setSalary] = useState("0.7");
+  const [durationDays, setDurationDays] = useState("1");
   const [streams, setStreams] = useState<Stream[]>([]);
-  const [qusdcBal, setQusdcBal] = useState<string>("—");
+  const [qusdcBal, setQusdcBal] = useState("—");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string>("");
-  const [err, setErr] = useState<string>("");
 
   const [payslipStreamId, setPayslipStreamId] = useState("");
   const [payslipPeriod, setPayslipPeriod] = useState("202611");
-  const [payslipAmount, setPayslipAmount] = useState("3000");
-  const [payslipMsg, setPayslipMsg] = useState("");
-  const [payslipErr, setPayslipErr] = useState("");
+  const [payslipAmount, setPayslipAmount] = useState("0.7");
 
   async function refresh() {
     if (!provider) return;
-    const { payroll: payrollC, qusdc: qusdcC } = connectRead(network);
-
-    const count: bigint = await payrollC.employerStreamCount(address);
-    const n = Number(count);
-    const out: Stream[] = [];
-    for (let i = 0; i < n; i++) {
-      const id: bigint = await payrollC.employerStreams(address, i);
-      const s = await payrollC.streams(id);
-      out.push({
-        id: Number(id),
-        employer: s.employer,
-        employee: s.employee,
-        ratePerSecond: s.ratePerSecond,
-        startTime: Number(s.startTime),
-        endTime: Number(s.endTime),
-        funded: s.funded,
-        lastWithdrawn: s.lastWithdrawn,
-        closed: s.closed,
-      });
+    const { payroll, qusdc } = connectRead();
+    try {
+      const count = Number(await payroll.employerStreamCount(address));
+      const out: Stream[] = [];
+      for (let i = 0; i < count; i++) {
+        const id = await payroll.employerStreams(address, i);
+        const s = await payroll.streams(id);
+        out.push({
+          id: Number(id),
+          employee: s.employee,
+          ratePerSecond: s.ratePerSecond,
+          funded: s.funded,
+          closed: s.closed,
+        });
+      }
+      setStreams(out);
+      const bal = await qusdc.balanceOf(address);
+      setQusdcBal(fromQusdc(bal));
+    } catch (e: any) {
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     }
-    setStreams(out);
-
-    const bal: bigint = await qusdcC.balanceOf(address);
-    setQusdcBal(fromQusdc(bal));
   }
 
   useEffect(() => {
-    if (provider && address) {
-      refresh().catch((e) => setErr(String(e?.message ?? e)));
-    }
+    if (provider && address) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [provider, address, network]);
+  }, [provider, address]);
 
   async function onCreate() {
-    setErr("");
-    setMsg("");
+    if (!provider) return push("error", "Connect your wallet first");
     setBusy(true);
     try {
-      if (!provider) throw new Error("Connect your QIE Wallet first");
-      const { payroll: payrollC, qusdc: qusdcC } = connectWrite(
-        provider!,
-        network,
-      );
-      const signer = await provider!.getSigner();
+      const { payroll, qusdc } = connectWrite(provider);
+      const signer = await provider.getSigner();
 
       const monthly = toQusdc(salary);
       const seconds = BigInt(Number(durationDays) * 86400);
       const rate = monthly / seconds;
-      if (rate === 0n) {
+      if (rate === 0n)
         throw new Error("Rate rounds to 0 — increase salary or duration");
-      }
       const funded = rate * seconds;
 
-      setMsg("Approving QUSDC…");
-      const approveTx = await qusdcC
+      const approveTx = await qusdc
         .connect(signer)
-        .approve(cfg.payroll, funded, { gasLimit: 200_000 });
+        .approve(MAINNET.payroll, funded, { gasLimit: 200_000 });
       await approveTx.wait();
 
       const now = Math.floor(Date.now() / 1000);
-      setMsg("Creating stream on QIE…");
-      const tx = await payrollC
+      const tx = await payroll
         .connect(signer)
         .createStream(employee, rate, now, now + Number(seconds), funded, {
           gasLimit: 600_000,
         });
       await tx.wait();
-
-      setMsg(`Stream created: ${tx.hash}`);
+      push("success", `Stream created: ${tx.hash.slice(0, 10)}…`);
       await refresh();
     } catch (e: any) {
-      setErr(e?.shortMessage ?? e?.message ?? String(e));
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   }
 
   async function onClose(streamId: number) {
-    setErr("");
-    setMsg("");
+    if (!provider) return push("error", "Connect your wallet first");
     setBusy(true);
     try {
-      if (!provider) throw new Error("Connect your wallet first");
-      const { payroll: payrollC } = connectWrite(provider, network);
+      const { payroll } = connectWrite(provider);
       const signer = await provider.getSigner();
-      setMsg(`Closing stream #${streamId}…`);
-      const tx = await payrollC
+      const tx = await payroll
         .connect(signer)
         .closeStream(streamId, { gasLimit: 500_000 });
       await tx.wait();
-      setMsg(`Stream #${streamId} closed: ${tx.hash}`);
+      push("success", `Stream #${streamId} closed: ${tx.hash.slice(0, 10)}…`);
       await refresh();
     } catch (e: any) {
-      setErr(e?.shortMessage ?? e?.message ?? String(e));
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   }
 
   async function onIssuePayslip() {
-    setPayslipErr("");
-    setPayslipMsg("");
+    if (!provider) return push("error", "Connect your wallet first");
+    if (!payslipStreamId) return push("error", "Enter a stream #");
     setBusy(true);
     try {
-      if (!provider) throw new Error("Connect your wallet first");
-      const { payslip: payslipC } = connectWrite(provider, network);
+      const { payslip } = connectWrite(provider);
       const signer = await provider.getSigner();
 
       const streamId = Number(payslipStreamId);
-      const stream = await connectRead(network).payroll.streams(streamId);
+      const stream = await connectRead().payroll.streams(streamId);
       const employeeAddr = stream.employee as string;
 
       const { ethers } = await import("ethers");
@@ -160,46 +135,41 @@ export default function EmployerPage() {
         [amountUnits, period, salt],
       );
 
-      setPayslipMsg("Issuing payslip on QIE…");
-      const tx = await payslipC
+      const tx = await payslip
         .connect(signer)
         .issuePayslip(address, employeeAddr, period, hash, {
           gasLimit: 400_000,
         });
       await tx.wait();
-      setPayslipMsg(`Payslip issued: ${tx.hash}`);
+      push("success", `Payslip issued: ${tx.hash.slice(0, 10)}…`);
       await refresh();
     } catch (e: any) {
-      setPayslipErr(e?.shortMessage ?? e?.message ?? String(e));
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Employer Dashboard</h1>
-        <p className="text-sm text-gray-600">
-          Network: <strong>{cfg.name}</strong> · Payroll on QIE:{" "}
-          <code className="text-xs">{cfg.payroll || "not configured"}</code>
-          {network === "mainnet" && (
-            <span className="ml-2 inline-block text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
-              MAINNET · QUSDC
-            </span>
-          )}
+        <h1 className="h2">Employer Dashboard</h1>
+        <p className="body mt-1">
+          Network: <strong>{MAINNET.name}</strong> · Payroll:{" "}
+          <code className="text-xs">{MAINNET.payroll || "not configured"}</code>
         </p>
       </div>
 
       {!address ? (
-        <p className="text-gray-600">Connect your QIE Wallet to continue.</p>
+        <p className="body">Connect your wallet to continue.</p>
       ) : (
         <>
-          <div className="border rounded bg-white p-5 space-y-4">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Create a stream</h2>
-              <span className="text-xs text-gray-600">
-                QUSDC balance: <strong>{qusdcBal}</strong>
+              <h2 className="h3">Create a stream</h2>
+              <span className="text-xs muted">
+                QUSDC balance:{" "}
+                <strong className="text-gray-900">{qusdcBal}</strong>
               </span>
             </div>
             <div className="grid md:grid-cols-3 gap-3">
@@ -208,7 +178,7 @@ export default function EmployerPage() {
                 <input
                   value={employee}
                   onChange={(e) => setEmployee(e.target.value)}
-                  className="mt-1 w-full border rounded px-2 py-1 font-mono text-xs"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
               <label className="text-sm">
@@ -216,7 +186,7 @@ export default function EmployerPage() {
                 <input
                   value={salary}
                   onChange={(e) => setSalary(e.target.value)}
-                  className="mt-1 w-full border rounded px-2 py-1"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
               <label className="text-sm">
@@ -224,25 +194,23 @@ export default function EmployerPage() {
                 <input
                   value={durationDays}
                   onChange={(e) => setDurationDays(e.target.value)}
-                  className="mt-1 w-full border rounded px-2 py-1"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
             </div>
             <button
               onClick={onCreate}
               disabled={busy}
-              className="bg-black text-white px-4 py-2 rounded disabled:opacity-50"
+              className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-600 disabled:opacity-50 transition"
             >
               {busy ? "Working…" : "Approve QUSDC & Create Stream"}
             </button>
-            {msg && <p className="text-sm text-emerald-700 break-all">{msg}</p>}
-            {err && <p className="text-sm text-red-600 break-all">{err}</p>}
           </div>
 
-          <div className="border rounded bg-white p-5">
-            <h2 className="font-semibold mb-3">Active streams</h2>
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card">
+            <h2 className="h3 mb-3">Active streams</h2>
             {streams.length === 0 ? (
-              <p className="text-sm text-gray-500">No streams yet.</p>
+              <p className="text-sm muted">No streams yet.</p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-gray-500 border-b">
@@ -270,7 +238,7 @@ export default function EmployerPage() {
                           <button
                             onClick={() => onClose(s.id)}
                             disabled={busy}
-                            className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                            className="text-xs font-medium text-red-600 hover:underline disabled:opacity-50"
                           >
                             Close
                           </button>
@@ -282,9 +250,10 @@ export default function EmployerPage() {
               </table>
             )}
           </div>
-          <div className="border rounded bg-white p-5 space-y-4 mt-6">
-            <h2 className="font-semibold">Issue a payslip</h2>
-            <p className="text-xs text-gray-600">
+
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card space-y-4">
+            <h2 className="h3">Issue a payslip</h2>
+            <p className="text-xs muted">
               Amount is never stored on-chain — only{" "}
               <code>keccak256(amount, period, salt)</code> is committed.
             </p>
@@ -294,8 +263,8 @@ export default function EmployerPage() {
                 <input
                   value={payslipStreamId}
                   onChange={(e) => setPayslipStreamId(e.target.value)}
-                  placeholder="1"
-                  className="mt-1 w-full border rounded px-2 py-1"
+                  placeholder="0"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
               <label className="text-sm">
@@ -303,7 +272,7 @@ export default function EmployerPage() {
                 <input
                   value={payslipPeriod}
                   onChange={(e) => setPayslipPeriod(e.target.value)}
-                  className="mt-1 w-full border rounded px-2 py-1"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
               <label className="text-sm">
@@ -311,23 +280,17 @@ export default function EmployerPage() {
                 <input
                   value={payslipAmount}
                   onChange={(e) => setPayslipAmount(e.target.value)}
-                  className="mt-1 w-full border rounded px-2 py-1"
+                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 />
               </label>
             </div>
             <button
               onClick={onIssuePayslip}
               disabled={busy || !payslipStreamId}
-              className="bg-black text-white px-4 py-2 rounded disabled:opacity-50"
+              className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-600 disabled:opacity-50 transition"
             >
               {busy ? "Working…" : "Issue Payslip"}
             </button>
-            {payslipMsg && (
-              <p className="text-sm text-emerald-700 break-all">{payslipMsg}</p>
-            )}
-            {payslipErr && (
-              <p className="text-sm text-red-600 break-all">{payslipErr}</p>
-            )}
           </div>
         </>
       )}

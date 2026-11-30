@@ -1,26 +1,19 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNetwork } from "@/lib/NetworkContext";
-import { NETWORKS, fromQusdc } from "@/lib/chain";
+import { MAINNET, fromQusdc } from "@/lib/chain";
 import { connectRead, connectWrite } from "@/lib/contracts";
+import { useToast } from "@/components/Toast";
 
 type Stream = {
   id: number;
   employer: string;
-  employee: string;
   ratePerSecond: bigint;
-  startTime: number;
-  endTime: number;
-  funded: bigint;
-  lastWithdrawn: bigint;
-  closed: boolean;
   accrued: bigint;
+  closed: boolean;
 };
-
 type Payslip = {
   id: number;
-  employer: string;
-  employee: string;
   period: number;
   payslipHash: string;
   hasQieName: boolean;
@@ -28,19 +21,17 @@ type Payslip = {
 };
 
 export default function EmployeePage() {
-  const { network, address, provider } = useNetwork();
-  const cfg = NETWORKS[network];
+  const { address, provider } = useNetwork();
+  const { push } = useToast();
 
   const [streams, setStreams] = useState<Stream[]>([]);
   const [payslips, setPayslips] = useState<Payslip[]>([]);
   const [qusdcBal, setQusdcBal] = useState("—");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
 
   const refresh = useCallback(async () => {
     if (!address) return;
-    const { payroll, payslip, qusdc } = connectRead(network);
+    const { payroll, payslip, qusdc } = connectRead();
     try {
       const count = Number(await payroll.employeeStreamCount(address));
       const out: Stream[] = [];
@@ -51,14 +42,9 @@ export default function EmployeePage() {
         out.push({
           id: Number(id),
           employer: s.employer,
-          employee: s.employee,
           ratePerSecond: s.ratePerSecond,
-          startTime: Number(s.startTime),
-          endTime: Number(s.endTime),
-          funded: s.funded,
-          lastWithdrawn: s.lastWithdrawn,
-          closed: s.closed,
           accrued: acc,
+          closed: s.closed,
         });
       }
       setStreams(out);
@@ -70,8 +56,6 @@ export default function EmployeePage() {
         const p = await payslip.payslips(pid);
         pout.push({
           id: Number(pid),
-          employer: p.employer,
-          employee: p.employee,
           period: Number(p.period),
           payslipHash: p.payslipHash,
           hasQieName: p.hasQieName,
@@ -80,75 +64,71 @@ export default function EmployeePage() {
       }
       setPayslips(pout);
 
-      setQusdcBal(fromQusdc(await qusdc.balanceOf(address)));
+      const bal = await qusdc.balanceOf(address);
+      setQusdcBal(fromQusdc(bal));
     } catch (e: any) {
-      setErr(e?.message ?? String(e));
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     }
-  }, [address, network]);
+  }, [address, push]);
 
   useEffect(() => {
     refresh();
-    // Tick every 2s for live accrual + balance updates
-
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
   }, [refresh]);
 
   async function onWithdraw(streamId: number) {
-    setErr("");
-    setMsg("");
+    if (!provider) return push("error", "Connect your wallet first");
     setBusy(true);
     try {
-      if (!provider) throw new Error("Connect your wallet first");
-      const { payroll } = connectWrite(provider, network);
+      const { payroll } = connectWrite(provider);
       const signer = await provider.getSigner();
-      setMsg(`Withdrawing from stream #${streamId}…`);
+      const feeData = await provider.getFeeData();
       const tx = await payroll.connect(signer).withdraw(streamId, {
         gasLimit: 300_000,
-        // Provide an explicit gas price so MetaMask doesn't need to estimate
-        gasPrice: (await provider.getFeeData()).gasPrice ?? undefined,
+        gasPrice: feeData.gasPrice ?? undefined,
       });
       await tx.wait();
-      setMsg(`Withdrawn: ${tx.hash}`);
+      push("success", `Withdrawn from stream #${streamId}`);
       await refresh();
     } catch (e: any) {
-      setErr(e?.shortMessage ?? e?.message ?? String(e));
+      push("error", e?.shortMessage ?? e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">Employee Portal</h1>
-        <p className="text-sm text-gray-600">
-          Network: <strong>{cfg.name}</strong> · Payslip contract on QIE:{" "}
-          <code className="text-xs">{cfg.payslip}</code>
+        <h1 className="h2">Employee Portal</h1>
+        <p className="body mt-1">
+          Network: <strong>{MAINNET.name}</strong> · Payslip contract:{" "}
+          <code className="text-xs">{MAINNET.payslip}</code>
         </p>
       </div>
 
       {!address ? (
-        <p className="text-gray-600">Connect your QIE Wallet to continue.</p>
+        <p className="body">Connect your wallet to continue.</p>
       ) : (
         <>
-          <div className="border rounded bg-white p-5">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Your QUSDC</h2>
+              <h2 className="h3">Your QUSDC</h2>
               <span className="text-sm">
-                Balance: <strong>{qusdcBal}</strong>
+                Balance: <strong className="text-gray-900">{qusdcBal}</strong>
               </span>
             </div>
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs muted mt-1">
               Accrues every second. Withdraw any time; a 0.5% fee supports
               Gidstem.
             </p>
           </div>
 
-          <div className="border rounded bg-white p-5">
-            <h2 className="font-semibold mb-3">Your streams</h2>
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card">
+            <h2 className="h3 mb-3">Your streams</h2>
             {streams.length === 0 ? (
-              <p className="text-sm text-gray-500">No streams yet.</p>
+              <p className="text-sm muted">No streams yet.</p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-gray-500 border-b">
@@ -156,7 +136,7 @@ export default function EmployeePage() {
                     <th className="py-2">#</th>
                     <th>Employer</th>
                     <th>Rate (QUSDC/s)</th>
-                    <th>Accrued (claimable)</th>
+                    <th>Accrued</th>
                     <th>Status</th>
                     <th className="text-right">Actions</th>
                   </tr>
@@ -169,7 +149,7 @@ export default function EmployeePage() {
                         {s.employer.slice(0, 6)}…{s.employer.slice(-4)}
                       </td>
                       <td>{fromQusdc(s.ratePerSecond)}</td>
-                      <td className="font-semibold text-emerald-700">
+                      <td className="font-semibold text-brand-600">
                         {fromQusdc(s.accrued)}
                       </td>
                       <td>{s.closed ? "closed" : "active"}</td>
@@ -177,7 +157,7 @@ export default function EmployeePage() {
                         <button
                           onClick={() => onWithdraw(s.id)}
                           disabled={busy || s.accrued === 0n}
-                          className="text-xs bg-black text-white px-3 py-1 rounded disabled:opacity-40"
+                          className="rounded-lg bg-brand-500 px-3 py-1 text-xs font-medium text-white hover:bg-brand-600 disabled:opacity-40 transition"
                         >
                           Withdraw
                         </button>
@@ -187,24 +167,16 @@ export default function EmployeePage() {
                 </tbody>
               </table>
             )}
-            {msg && (
-              <p className="text-sm text-emerald-700 break-all mt-3">{msg}</p>
-            )}
-            {err && (
-              <p className="text-sm text-red-600 break-all mt-3">{err}</p>
-            )}
           </div>
 
-          <div className="border rounded bg-white p-5">
-            <h2 className="font-semibold mb-1">Your payslips</h2>
-            <p className="text-xs text-gray-500 mb-3">
-              Amounts are private to you. Only the{" "}
-              <code>keccak256(amount, period, salt)</code> hash is on-chain —
-              anyone can verify a payslip exists without seeing what you were
-              paid.
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-card">
+            <h2 className="h3 mb-1">Your payslips</h2>
+            <p className="text-xs muted mb-3">
+              Amounts are private to you. Only{" "}
+              <code>keccak256(amount, period, salt)</code> is on-chain.
             </p>
             {payslips.length === 0 ? (
-              <p className="text-sm text-gray-500">No payslips yet.</p>
+              <p className="text-sm muted">No payslips yet.</p>
             ) : (
               <table className="w-full text-sm">
                 <thead className="text-left text-gray-500 border-b">
@@ -228,10 +200,10 @@ export default function EmployeePage() {
                         {p.hasQieName ? (
                           <span className="text-emerald-700">yes</span>
                         ) : (
-                          <span className="text-gray-500">no</span>
+                          <span className="muted">no</span>
                         )}
                       </td>
-                      <td className="text-xs text-gray-500">
+                      <td className="text-xs muted">
                         {new Date(p.issuedAt * 1000).toLocaleString()}
                       </td>
                     </tr>
