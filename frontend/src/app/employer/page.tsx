@@ -32,9 +32,7 @@ export default function EmployerPage() {
   const [err, setErr] = useState<string>("");
 
   const [payslipStreamId, setPayslipStreamId] = useState("");
-  const [payslipPeriod, setPayslipPeriod] = useState(
-    new Date().toISOString().slice(0, 7).replace("-", ""), // "202611"
-  );
+  const [payslipPeriod, setPayslipPeriod] = useState("202611");
   const [payslipAmount, setPayslipAmount] = useState("3000");
   const [payslipMsg, setPayslipMsg] = useState("");
   const [payslipErr, setPayslipErr] = useState("");
