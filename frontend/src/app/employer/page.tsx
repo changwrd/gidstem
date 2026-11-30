@@ -37,22 +37,6 @@ export default function EmployerPage() {
   const [payslipMsg, setPayslipMsg] = useState("");
   const [payslipErr, setPayslipErr] = useState("");
 
-  // TEMP DIAGNOSTIC — remove after debugging
-  if (typeof window !== "undefined") {
-    (window as any).__gidstemDiag = async () => {
-      if (!provider) return "no provider";
-      const net = await provider.getNetwork();
-      const code = await provider.getCode(cfg.payroll);
-      const accounts = await provider.send("eth_accounts", []);
-      return {
-        chainId: net.chainId.toString(),
-        bytecodeLength: code.length,
-        payrollAddress: cfg.payroll,
-        account: accounts[0],
-      };
-    };
-  }
-
   async function refresh() {
     if (!provider) return;
     const { payroll: payrollC, qusdc: qusdcC } = connectRead(network);
@@ -79,22 +63,6 @@ export default function EmployerPage() {
 
     const bal: bigint = await qusdcC.balanceOf(address);
     setQusdcBal(fromQusdc(bal));
-  }
-
-  // TEMP DIAGNOSTIC — remove after debugging
-  if (typeof window !== "undefined") {
-    (window as any).__gidstemDiag = async () => {
-      if (!provider) return "no provider";
-      const net = await provider.getNetwork();
-      const code = await provider.getCode(cfg.payroll);
-      const accounts = await provider.send("eth_accounts", []);
-      return {
-        chainId: net.chainId.toString(),
-        bytecodeLength: code.length,
-        payrollAddress: cfg.payroll,
-        account: accounts[0],
-      };
-    };
   }
 
   useEffect(() => {
@@ -179,12 +147,10 @@ export default function EmployerPage() {
       const { payslip: payslipC } = connectWrite(provider, network);
       const signer = await provider.getSigner();
 
-      // Find the stream so we can get the employee
       const streamId = Number(payslipStreamId);
       const stream = await connectRead(network).payroll.streams(streamId);
       const employeeAddr = stream.employee as string;
 
-      // Compute the hash client-side: keccak256(amount, period, salt)
       const { ethers } = await import("ethers");
       const amountUnits = toQusdc(payslipAmount);
       const period = BigInt(payslipPeriod);
@@ -279,14 +245,16 @@ export default function EmployerPage() {
               <p className="text-sm text-gray-500">No streams yet.</p>
             ) : (
               <table className="w-full text-sm">
-                <tr>
-                  <th className="py-2">#</th>
-                  <th>Employee</th>
-                  <th>Rate (QUSDC/s)</th>
-                  <th>Funded</th>
-                  <th>Status</th>
-                  <th className="text-right">Actions</th>
-                </tr>
+                <thead className="text-left text-gray-500 border-b">
+                  <tr>
+                    <th className="py-2">#</th>
+                    <th>Employee</th>
+                    <th>Rate (QUSDC/s)</th>
+                    <th>Funded</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {streams.map((s) => (
                     <tr key={s.id} className="border-b last:border-0">
