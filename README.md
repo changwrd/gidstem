@@ -102,7 +102,9 @@ gidstem/
 │   │   ├── page.tsx                 # Landing
 │   │   ├── employer/page.tsx        # Employer dashboard
 │   │   ├── employee/page.tsx        # Employee portal
-│   │   └── traction/page.tsx        # Public traction metrics
+│   │   ├── traction/page.tsx        # Public traction metrics
+│   │   ├── guide/page.tsx           # How-to guide + FAQ
+│   │   └── about/page.tsx           # Mission, principles, roadmap
 │   ├── src/components/              # Header, Footer, Toast
 │   └── src/lib/                     # chain, contracts, wallet, ABIs
 │
